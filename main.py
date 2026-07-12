@@ -3,6 +3,19 @@ import cv2
 import time
 from aux import calcAngle
 import numpy as np
+import pygame
+
+# Initialize the pygame audio mixer
+pygame.mixer.init()
+
+# Load the WAV files into memory for instant playback
+sound_hip_bent = pygame.mixer.Sound("hip_bent.wav")
+sound_knees_bent = pygame.mixer.Sound("knees_bent.wav")
+sound_both_bent = pygame.mixer.Sound("both_bent.wav")
+
+# Create a variable to track the last time a sound was played
+last_alert_time = 0
+ALERT_COOLDOWN = 3.0  # Seconds to wait before repeating the same alert
 
 # Setting up MP for pose detection
 BaseOptions = mp.tasks.BaseOptions
@@ -20,11 +33,20 @@ options = PoseLandmarkerOptions(
 #cap = cv2.VideoCapture(0) # 0 is usually the default Mac webcam
 cap = cv2.VideoCapture("pVid3.mp4") # Practice video
 
+# variables for counting pushups
 count = 0
 dir = 0
+hip_bent = False
+knees_bent = False
 
 with PoseLandmarker.create_from_options(options) as landmarker:
     while cap.isOpened():
+
+        current_time = time.time()
+
+        #Reset hip_bent and knees_bent
+        hip_bent = knees_bent = False
+
         ret, frame = cap.read()
         if not ret:
             print("Ignoring empty camera frame.")
@@ -44,6 +66,7 @@ with PoseLandmarker.create_from_options(options) as landmarker:
 
         reText = ""
         rightElbow = leftElbow = leftKnee = rightKnee = 0
+        bent_text = ""
 
         if detection_result.pose_landmarks:
             for pose_landmarks in detection_result.pose_landmarks:
@@ -134,23 +157,48 @@ with PoseLandmarker.create_from_options(options) as landmarker:
         #Have some way to say something here after checking
         #Create a variable to toggle on and off the counting in case of bad posture.
         if not (150<=avgKnees<=200):
-            print("Knees are bent")
+            knees_bent = True
         if not (160<=avgHip<=200):
-            print("Hip is bent")
-        #Check orientation somehow to ensure that hands are on the floor?
-        #Like make sure that we are looking down kinda?
-        #Avg of palm y coords< avg of hip y coords?
-        if perElbows == 100:
-            if dir == 0:
-                count += 0.5
-                dir = 1
-        if perElbows == 0:
-            if dir == 1:
-                count += 0.5
+            hip_bent = True
+        
+        #Play required audio:
+        if knees_bent and hip_bent:
+            if current_time - last_alert_time > ALERT_COOLDOWN:
+                sound_both_bent.play()
+                last_alert_time = current_time
                 dir = 0
+                bent_text = "Both hip and knees are bent"
+        elif knees_bent:
+            if current_time - last_alert_time > ALERT_COOLDOWN:
+                sound_knees_bent.play()
+                last_alert_time = current_time
+                dir = 0
+                bent_text = "Knees are bent"
+        elif hip_bent:
+            if current_time - last_alert_time > ALERT_COOLDOWN:
+                sound_hip_bent.play()
+                last_alert_time = current_time
+                dir = 0
+                bent_text = "Hips are bent"
+        else:
+            #This is the case where we add to the pushups values.
+            #We don't want the user to start doing the pushups again and for them to
+            #^count again if the knees/hips were bent and the warning is being issued
+            # The above comment is for the below if statement? idk if i should keep the if statement or not-
+            #if current_time - last_alert_time > ALERT_COOLDOWN:
+            if perElbows == 100:
+                if dir == 0:
+                    count += 0.5
+                    dir = 1
+            if perElbows == 0:
+                if dir == 1:
+                    count += 0.5
+                    dir = 0
+            bent_text = ""
 
-        cv2.putText(frame, str(reText), (100,350),cv2.FONT_HERSHEY_SIMPLEX,1,(0,255,0))
+        cv2.putText(frame, reText, (100,350),cv2.FONT_HERSHEY_SIMPLEX,1,(0,255,0))
         cv2.putText(frame, str(count), (100,400),cv2.FONT_HERSHEY_SIMPLEX,1,(0,255,0))
+        cv2.putText(frame, bent_text, (100,450),cv2.FONT_HERSHEY_SIMPLEX,1,(0,255,0))
 
 
         # Show the camera feed window
