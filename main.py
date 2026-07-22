@@ -1,7 +1,7 @@
 import mediapipe as mp
 import cv2
 import time
-from aux import calcAngle
+from aux import calcAngle, checkHipStraight, checkKneesStraight, checkElbowFlare
 import numpy as np
 import pygame
 
@@ -12,6 +12,7 @@ pygame.mixer.init()
 sound_hip_bent = pygame.mixer.Sound("hip_bent.wav")
 sound_knees_bent = pygame.mixer.Sound("knees_bent.wav")
 sound_both_bent = pygame.mixer.Sound("both_bent.wav")
+sound_elbow_bent = pygame.mixer.Sound("elbows_bent.wav")
 
 # Create a variable to track the last time a sound was played
 last_alert_time = 0
@@ -45,7 +46,7 @@ with PoseLandmarker.create_from_options(options) as landmarker:
         current_time = time.time()
 
         #Reset hip_bent and knees_bent
-        hip_bent = knees_bent = False
+        hip_bent = knees_bent = elbow_flare = False
 
         ret, frame = cap.read()
         if not ret:
@@ -64,10 +65,14 @@ with PoseLandmarker.create_from_options(options) as landmarker:
         #Getting the pose connections from MP
         POSE_CONNECTIONS = mp.tasks.vision.PoseLandmarksConnections.POSE_LANDMARKS
 
+        #The text to be displayed on the screen about the angle measures
         reText = ""
+        #The different angles being calculated
         rightElbow = leftElbow = leftKnee = rightKnee = 0
+        # Text that goes on the screen to show what faults are happening
         bent_text = ""
 
+        # If person visible on the screen get the landmarks and draw them on
         if detection_result.pose_landmarks:
             for pose_landmarks in detection_result.pose_landmarks:
                 for connection in POSE_CONNECTIONS:
@@ -93,61 +98,22 @@ with PoseLandmarker.create_from_options(options) as landmarker:
                 # Now to determine if a push up is done we need to check a few things
                 # We need to see if at the start the angle at the elbows 12,14,16 and 11,13,15 goes from roughly 0 to roughly 90
                 # Both knees also should be straight.
-                try:
-                    # --- Elbows ---
-                    rightElbow = calcAngle(
-                        pose_landmarks[12], 
-                        pose_landmarks[14], 
-                        pose_landmarks[16]
-                    ).__round__(0)
-                    
-                    leftElbow = calcAngle(
-                        pose_landmarks[11], 
-                        pose_landmarks[13], 
-                        pose_landmarks[15]
-                    ).__round__(0)
 
-                    # --- Knees ---
-                    rightKnee = calcAngle(
-                        pose_landmarks[24], 
-                        pose_landmarks[26], 
-                        pose_landmarks[28]
-                    ).__round__(0)
-                    
-                    leftKnee = calcAngle(
-                        pose_landmarks[23], 
-                        pose_landmarks[25], 
-                        pose_landmarks[27]
-                    ).__round__(0)
+                # --- Elbows ---
+                rightElbow = calcAngle(
+                    pose_landmarks[12], 
+                    pose_landmarks[14], 
+                    pose_landmarks[16]
+                ).__round__(0)
+                
+                leftElbow = calcAngle(
+                    pose_landmarks[11], 
+                    pose_landmarks[13], 
+                    pose_landmarks[15]
+                ).__round__(0)
 
-                    rightHip = calcAngle(
-                        pose_landmarks[12], 
-                        pose_landmarks[24], 
-                        pose_landmarks[26]
-                    ).__round__(0)
-                    leftHip = calcAngle(
-                        pose_landmarks[11], 
-                        pose_landmarks[23], 
-                        pose_landmarks[25]
-                    ).__round__(0)
-                    
-                    # --- Text Output String ---
-                    reText = (
-                        f"R Elbow: {rightElbow}  L Elbow: {leftElbow} | "
-                        f"R Knee: {rightKnee}  L Knee: {leftKnee}"
-                        f"R Hip: {rightHip} L Hip: {leftHip}"
-                    )
-                    
-                except Exception as e:
-                    # Safe guard in case a landmark goes off screen
-                    reText = ""
 
-        avgKnees = (rightKnee+leftKnee)/2
-        #print(avgKnees)
         avgElbows = (rightElbow+leftElbow)/2
-        avgHip = (rightHip+leftHip)/2
-        #print(avgHip)
-
         perElbows = np.interp(avgElbows,(110,155),(0,100))
 
         ###Count the number of full pushups up and down based on the perElbows
@@ -156,10 +122,8 @@ with PoseLandmarker.create_from_options(options) as landmarker:
         
         #Have some way to say something here after checking
         #Create a variable to toggle on and off the counting in case of bad posture.
-        if not (150<=avgKnees<=200):
-            knees_bent = True
-        if not (160<=avgHip<=200):
-            hip_bent = True
+        knees_bent = checkKneesStraight(pose_landmarks)
+        hip_bent = checkHipStraight(pose_landmarks)
         
         #Play required audio:
         if knees_bent and hip_bent:
@@ -187,18 +151,27 @@ with PoseLandmarker.create_from_options(options) as landmarker:
             # The above comment is for the below if statement? idk if i should keep the if statement or not-
             #if current_time - last_alert_time > ALERT_COOLDOWN:
             if perElbows == 100:
-                if dir == 0:
-                    count += 0.5
-                    dir = 1
+                #You only check elbow flare when at the top of the pushup because otherwise the elbows are meant to be bent
+                elbow_flare = checkElbowFlare(pose_landmarks)
+                if elbow_flare and (current_time - last_alert_time > ALERT_COOLDOWN):
+                    #play audio that elbows are bent too far outside
+                    last_alert_time = current_time
+                    sound_elbow_bent.play()
+                    dir = 0
+                    bent_text = "Elbows are too flared, bring closer to body"
+                else:
+                    if dir == 0:
+                        count += 0.5
+                        dir = 1
             if perElbows == 0:
                 if dir == 1:
                     count += 0.5
                     dir = 0
             bent_text = ""
 
-        cv2.putText(frame, reText, (100,350),cv2.FONT_HERSHEY_SIMPLEX,1,(0,255,0))
+        #cv2.putText(frame, reText, (100,350),cv2.FONT_HERSHEY_SIMPLEX,1,(0,255,0))
         cv2.putText(frame, str(count), (100,400),cv2.FONT_HERSHEY_SIMPLEX,1,(0,255,0))
-        cv2.putText(frame, bent_text, (100,450),cv2.FONT_HERSHEY_SIMPLEX,1,(0,255,0))
+        cv2.putText(frame, bent_text, (100,450),cv2.FONT_HERSHEY_SIMPLEX,2,(0,255,0))
 
 
         # Show the camera feed window
@@ -208,4 +181,3 @@ with PoseLandmarker.create_from_options(options) as landmarker:
         if cv2.waitKey(10) & 0xFF == ord('q'):
             print("Count: " + str(count))
             break
-

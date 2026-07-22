@@ -25,3 +25,42 @@ def calcAngle(p1, p2, p3):
     # 6. Convert the inverse cosine (radians) into degrees
     angle = math.acos(cos_angle)
     return math.degrees(angle)
+
+
+def checkHipStraight(pose_landmarks):
+    hipAvg = (calcAngle(
+                pose_landmarks[12], 
+                pose_landmarks[24], 
+                pose_landmarks[26]).__round__(0) + calcAngle(
+                pose_landmarks[11], 
+                pose_landmarks[23],
+                pose_landmarks[25]).__round__(0))/2
+    if not (150<=hipAvg<=210):
+            return True
+    return False
+
+def checkKneesStraight(pose_landmarks):
+    kneeAvg = (calcAngle(
+                    pose_landmarks[24], 
+                    pose_landmarks[26], 
+                    pose_landmarks[28]).__round__(0) + calcAngle(
+                    pose_landmarks[23], 
+                    pose_landmarks[25], 
+                    pose_landmarks[27]).__round__(0))/2
+    if not (140<=kneeAvg<=210):
+         return True
+    return False
+
+def checkElbowFlare(pose_landmarks):
+    #essentially check if the angle between the sholders and one of the elbows are too high.
+    flareAvg = (calcAngle(
+                    pose_landmarks[14], 
+                    pose_landmarks[12], 
+                    pose_landmarks[11]).__round__(0) + calcAngle(
+                    pose_landmarks[12], 
+                    pose_landmarks[11], 
+                    pose_landmarks[13]).__round__(0))/2
+    print(flareAvg)
+    if not (60<=flareAvg<=110):
+         return True
+    return False
