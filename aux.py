@@ -60,7 +60,7 @@ def checkElbowFlare(pose_landmarks):
                     pose_landmarks[12], 
                     pose_landmarks[11], 
                     pose_landmarks[13]).__round__(0))/2
-    print(flareAvg)
+    #print(flareAvg)
     if not (60<=flareAvg<=110):
          return True
     return False

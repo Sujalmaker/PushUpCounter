@@ -32,7 +32,7 @@ options = PoseLandmarkerOptions(
 
 # Initialize the camera setup
 #cap = cv2.VideoCapture(0) # 0 is usually the default Mac webcam
-cap = cv2.VideoCapture("pVid3.mp4") # Practice video
+cap = cv2.VideoCapture("pVid7.mp4") # Practice video
 
 # variables for counting pushups
 count = 0
@@ -113,69 +113,68 @@ with PoseLandmarker.create_from_options(options) as landmarker:
                 ).__round__(0)
 
 
-        avgElbows = (rightElbow+leftElbow)/2
-        perElbows = np.interp(avgElbows,(110,155),(0,100))
+            avgElbows = (rightElbow+leftElbow)/2
+            perElbows = np.interp(avgElbows,(110,155),(0,100))
 
-        ###Count the number of full pushups up and down based on the perElbows
-        #Incase of bad posture ignore the whole up and down motion
-        #so maybe just reset dir to 0 as well?
-        
-        #Have some way to say something here after checking
-        #Create a variable to toggle on and off the counting in case of bad posture.
-        knees_bent = checkKneesStraight(pose_landmarks)
-        hip_bent = checkHipStraight(pose_landmarks)
-        
-        #Play required audio:
-        if knees_bent and hip_bent:
-            if current_time - last_alert_time > ALERT_COOLDOWN:
-                sound_both_bent.play()
-                last_alert_time = current_time
-                dir = 0
-                bent_text = "Both hip and knees are bent"
-        elif knees_bent:
-            if current_time - last_alert_time > ALERT_COOLDOWN:
-                sound_knees_bent.play()
-                last_alert_time = current_time
-                dir = 0
-                bent_text = "Knees are bent"
-        elif hip_bent:
-            if current_time - last_alert_time > ALERT_COOLDOWN:
-                sound_hip_bent.play()
-                last_alert_time = current_time
-                dir = 0
-                bent_text = "Hips are bent"
-        else:
-            #This is the case where we add to the pushups values.
-            #We don't want the user to start doing the pushups again and for them to
-            #^count again if the knees/hips were bent and the warning is being issued
-            # The above comment is for the below if statement? idk if i should keep the if statement or not-
-            #if current_time - last_alert_time > ALERT_COOLDOWN:
-            if perElbows == 100:
-                #You only check elbow flare when at the top of the pushup because otherwise the elbows are meant to be bent
-                elbow_flare = checkElbowFlare(pose_landmarks)
-                if elbow_flare and (current_time - last_alert_time > ALERT_COOLDOWN):
-                    #play audio that elbows are bent too far outside
+            ###Count the number of full pushups up and down based on the perElbows
+            #Incase of bad posture ignore the whole up and down motion
+            #so maybe just reset dir to 0 as well?
+            
+            #Have some way to say something here after checking
+            #Create a variable to toggle on and off the counting in case of bad posture.
+            knees_bent = checkKneesStraight(pose_landmarks)
+            hip_bent = checkHipStraight(pose_landmarks)
+            
+            #Play required audio:
+            if knees_bent and hip_bent:
+                if current_time - last_alert_time > ALERT_COOLDOWN:
+                    sound_both_bent.play()
                     last_alert_time = current_time
-                    sound_elbow_bent.play()
                     dir = 0
-                    bent_text = "Elbows are too flared, bring closer to body"
-                else:
-                    if dir == 0:
+                    bent_text = "Both hip and knees are bent"
+            elif knees_bent:
+                if current_time - last_alert_time > ALERT_COOLDOWN:
+                    sound_knees_bent.play()
+                    last_alert_time = current_time
+                    dir = 0
+                    bent_text = "Knees are bent"
+            elif hip_bent:
+                if current_time - last_alert_time > ALERT_COOLDOWN:
+                    sound_hip_bent.play()
+                    last_alert_time = current_time
+                    dir = 0
+                    bent_text = "Hips are bent"
+            else:
+                #This is the case where we add to the pushups values.
+                #We don't want the user to start doing the pushups again and for them to
+                #^count again if the knees/hips were bent and the warning is being issued
+                # The above comment is for the below if statement? idk if i should keep the if statement or not-
+                #if current_time - last_alert_time > ALERT_COOLDOWN:
+                if perElbows == 100:
+                    #You only check elbow flare when at the top of the pushup because otherwise the elbows are meant to be bent
+                    elbow_flare = checkElbowFlare(pose_landmarks)
+                    if elbow_flare and (current_time - last_alert_time > ALERT_COOLDOWN):
+                        #play audio that elbows are bent too far outside
+                        last_alert_time = current_time
+                        sound_elbow_bent.play()
+                        dir = 0
+                        bent_text = "Elbows are too flared, bring closer to body"
+                    else:
+                        if dir == 0 and (current_time - last_alert_time > ALERT_COOLDOWN):
+                            count += 0.5
+                            dir = 1
+                if perElbows == 0:
+                    if dir == 1 and (current_time - last_alert_time > ALERT_COOLDOWN):
                         count += 0.5
-                        dir = 1
-            if perElbows == 0:
-                if dir == 1:
-                    count += 0.5
-                    dir = 0
-            bent_text = ""
-
+                        dir = 0
+                bent_text = ""
+        
         #cv2.putText(frame, reText, (100,350),cv2.FONT_HERSHEY_SIMPLEX,1,(0,255,0))
-        cv2.putText(frame, str(count), (100,400),cv2.FONT_HERSHEY_SIMPLEX,1,(0,255,0))
-        cv2.putText(frame, bent_text, (100,450),cv2.FONT_HERSHEY_SIMPLEX,2,(0,255,0))
+        cv2.putText(frame, "Pushups: " + str(count), (100,400),cv2.FONT_HERSHEY_SIMPLEX,1,(0,255,0))
 
 
         # Show the camera feed window
-        cv2.imshow('Hand Tracking - Modern Tasks API', frame)
+        cv2.imshow('Push Up Counter - Modern Tasks API', frame)
 
         # Break the loop if 'q' is pressed
         if cv2.waitKey(10) & 0xFF == ord('q'):
